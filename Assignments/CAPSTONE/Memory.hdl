@@ -1,0 +1,23 @@
+CHIP Memory {
+    IN in[16], load, address[15];
+    OUT out[16];
+
+    PARTS:
+    // RAM occupies addresses 0 through 16383.
+    Not(in=address[14], out=ramSelected);
+    And(a=load, b=ramSelected, out=loadRAM);
+    RAM16K(in=in, load=loadRAM, address=address[0..13], out=ramOut);
+
+    // Screen occupies addresses 16384 through 24575.
+    Not(in=address[13], out=notA13);
+    And(a=address[14], b=notA13, out=screenSelected);
+    And(a=load, b=screenSelected, out=loadScreen);
+    Screen(in=in, load=loadScreen, address=address[0..12], out=screenOut);
+
+    // Keyboard is read-only at address 24576.
+    And(a=address[14], b=address[13], out=keyboardSelected);
+    Keyboard(out=keyboardOut);
+
+    Mux16(a=ramOut, b=screenOut, sel=screenSelected, out=ramOrScreen);
+    Mux16(a=ramOrScreen, b=keyboardOut, sel=keyboardSelected, out=out);
+}

@@ -1,0 +1,64 @@
+CHIP CPU {
+    IN inM[16], instruction[16], reset;
+    OUT outM[16], writeM, addressM[15], pc[15];
+
+    PARTS:
+    // Decode instruction type.
+    Not(in=instruction[15], out=isA);
+    And(a=instruction[15], b=instruction[15], out=isC);
+
+    // A and D registers.
+    Or(a=isA, b=loadAFromC, out=loadA);
+    And(a=isC, b=instruction[5], out=loadAFromC);
+    Mux16(a=instruction, b=outM, sel=isC, out=aIn);
+    ARegister(in=aIn, load=loadA, out=aOut, out[0..14]=addressM);
+    And(a=isC, b=instruction[4], out=loadD);
+    DRegister(in=outM, load=loadD, out=dOut);
+
+    // Select A or M as the ALU's y input.
+    Mux16(a=aOut, b=inM, sel=instruction[12], out=aluY);
+    ALU(x=dOut, y=aluY,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9], ny=instruction[8],
+        f=instruction[7], no=instruction[6],
+        out=outM, zr=zr, ng=ng);
+
+    // Memory write is enabled only for C-instructions with M destination.
+    And(a=isC, b=instruction[3], out=writeM);
+
+    // Decode the three jump bits and combine them with ALU flags.
+    Not(in=instruction[2], out=n2);
+    Not(in=instruction[1], out=n1);
+    Not(in=instruction[0], out=n0);
+    Not(in=zr, out=nzr);
+    Not(in=ng, out=nng);
+    And(a=n2, b=n1, out=s00);
+    And(a=s00, b=instruction[0], out=selJGT);
+    And(a=n2, b=instruction[1], out=s01);
+    And(a=s01, b=n0, out=selJEQ);
+    And(a=s01, b=instruction[0], out=selJGE);
+    And(a=instruction[2], b=n1, out=s10);
+    And(a=s10, b=n0, out=selJLT);
+    And(a=s10, b=instruction[0], out=selJNE);
+    And(a=instruction[2], b=instruction[1], out=s11);
+    And(a=s11, b=n0, out=selJLE);
+    And(a=s11, b=instruction[0], out=selJMP);
+
+    And(a=selJGT, b=nzr, out=takeJGT1);
+    And(a=takeJGT1, b=nng, out=takeJGT);
+    And(a=selJEQ, b=zr, out=takeJEQ);
+    And(a=selJGE, b=nng, out=takeJGE);
+    And(a=selJLT, b=ng, out=takeJLT);
+    And(a=selJNE, b=nzr, out=takeJNE);
+    Or(a=zr, b=ng, out=leCondition);
+    And(a=selJLE, b=leCondition, out=takeJLE);
+    Or(a=takeJGT, b=takeJEQ, out=j01);
+    Or(a=takeJGE, b=takeJLT, out=j23);
+    Or(a=takeJNE, b=takeJLE, out=j45);
+    Or(a=j01, b=j23, out=j0123);
+    Or(a=j45, b=selJMP, out=j456);
+    Or(a=j0123, b=j456, out=jumpAny);
+    And(a=isC, b=jumpAny, out=pcLoad);
+
+    PC(in=aOut, load=pcLoad, inc=true, reset=reset, out[0..14]=pc);
+}
